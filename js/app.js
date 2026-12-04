@@ -1,38 +1,151 @@
 /* ==========================================================================
    MONSTER FANART HUB — APP.JS
-   Gestão independente das páginas Criar (criar.html) e Galeria (galeria.html)
-   Inclui gestão de fanarts próprias ("As Minhas Fanarts") e eliminação segura
+   Gestão das páginas Criar (criar.html) e Galeria (galeria.html)
+   Ligado ao Supabase (https://ofclomnbwzzyfqgsqhgv.supabase.co) com fallback local
    ========================================================================== */
 
 (function () {
+  // Configuração do Supabase (cola a tua chave anon / publishable abaixo)
+  const SUPABASE_URL = 'https://ofclomnbwzzyfqgsqhgv.supabase.co';
+  const SUPABASE_ANON_KEY = 'COLA_AQUI_A_TUA_ANON_KEY';
+
   const STORAGE_ENTRIES_KEY = 'monster_fanart_entries_v2';
   const STORAGE_VOTES_KEY = 'monster_fanart_voted_ids_v2';
   const STORAGE_OWN_IDS_KEY = 'monster_fanart_own_ids_v2';
 
-  let entries = loadEntries();
+  let entries = loadLocalEntries();
   let votedIds = loadIdList(STORAGE_VOTES_KEY);
   let ownIds = loadIdList(STORAGE_OWN_IDS_KEY);
   let uploadedImageBase64 = '';
   let activeModalEntryId = null;
   let pendingDeleteId = null;
   let pendingDeleteTimer = null;
-
-  // Garante retrocompatibilidade caso existam submissões anteriores no localStorage sem registo em ownIds
-  if (entries.length > 0 && ownIds.length === 0) {
-    ownIds = entries.map((e) => e.id);
-    saveIdList(STORAGE_OWN_IDS_KEY, ownIds);
-  }
+  let isVotingInProgress = false;
 
   const pageType = document.body.getAttribute('data-page');
 
-  if (pageType === 'create') {
-    initCreatePage();
-  } else if (pageType === 'gallery') {
-    initGalleryPage();
+  /* --------------------------------------------------------------------------
+     CAMADA DE COMUNICAÇÃO COM O SUPABASE
+     -------------------------------------------------------------------------- */
+  function isSupabaseConfigured() {
+    return (
+      Boolean(SUPABASE_URL) &&
+      Boolean(SUPABASE_ANON_KEY) &&
+      SUPABASE_ANON_KEY !== 'COLA_AQUI_A_TUA_ANON_KEY'
+    );
+  }
+
+  function getSupabaseHeaders() {
+    return {
+      apikey: SUPABASE_ANON_KEY,
+      Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+      'Content-Type': 'application/json',
+      Prefer: 'return=representation'
+    };
+  }
+
+  function mapRowToEntry(row) {
+    return {
+      id: row.id,
+      canId: row.can_id,
+      name: row.name,
+      title: row.title || 'Conceito Original',
+      author: row.author,
+      powers: row.powers,
+      quote: row.quote || '',
+      lore: row.lore,
+      imageData: row.image_data,
+      votes: Number(row.votes) || 0,
+      createdAt: Number(row.created_at) || Date.now()
+    };
+  }
+
+  async function fetchEntriesFromSupabase() {
+    if (!isSupabaseConfigured()) return null;
+
+    const response = await fetch(
+      `${SUPABASE_URL}/rest/v1/fanarts?select=*&order=votes.desc,created_at.desc`,
+      { headers: getSupabaseHeaders() }
+    );
+
+    if (!response.ok) {
+      throw new Error(`Erro HTTP ${response.status} ao carregar fanarts`);
+    }
+
+    const rows = await response.json();
+    return Array.isArray(rows) ? rows.map(mapRowToEntry) : [];
+  }
+
+  async function insertEntryInSupabase(entry) {
+    if (!isSupabaseConfigured()) return true;
+
+    const response = await fetch(`${SUPABASE_URL}/rest/v1/fanarts`, {
+      method: 'POST',
+      headers: getSupabaseHeaders(),
+      body: JSON.stringify([
+        {
+          id: entry.id,
+          can_id: entry.canId,
+          name: entry.name,
+          title: entry.title,
+          author: entry.author,
+          powers: entry.powers,
+          quote: entry.quote,
+          lore: entry.lore,
+          image_data: entry.imageData,
+          votes: entry.votes,
+          created_at: entry.createdAt
+        }
+      ])
+    });
+
+    if (!response.ok) {
+      const errText = await response.text();
+      throw new Error(`Falha ao gravar no Supabase: ${errText}`);
+    }
+
+    return true;
+  }
+
+  async function incrementVoteInSupabase(entryId) {
+    if (!isSupabaseConfigured()) return null;
+
+    const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/increment_fanart_votes`, {
+      method: 'POST',
+      headers: getSupabaseHeaders(),
+      body: JSON.stringify({ target_id: entryId })
+    });
+
+    if (!response.ok) {
+      const errText = await response.text();
+      throw new Error(`Falha ao registar voto no Supabase: ${errText}`);
+    }
+
+    const updatedVotes = await response.json();
+    return typeof updatedVotes === 'number' ? updatedVotes : null;
+  }
+
+  async function deleteEntryInSupabase(entryId) {
+    if (!isSupabaseConfigured()) return true;
+
+    const response = await fetch(
+      `${SUPABASE_URL}/rest/v1/fanarts?id=eq.${encodeURIComponent(entryId)}`,
+      {
+        method: 'DELETE',
+        headers: getSupabaseHeaders()
+      }
+    );
+
+    if (!response.ok) {
+      const errText = await response.text();
+      throw new Error(`Falha ao eliminar no Supabase: ${errText}`);
+    }
+
+    return true;
   }
 
   /* --------------------------------------------------------------------------
-     UTILITÁRIOS DE LATAS, PROPRIEDADE E ARMAZENAMENTO
+     UTILITÁRIOS DE LATAS, PROPRIEDADE E ARMAZENAMENTO LOCAL
      -------------------------------------------------------------------------- */
   function getCanById(id) {
     return MONSTER_CANS.find((c) => c.id === id) || MONSTER_CANS[0];
@@ -42,7 +155,7 @@
     return ownIds.includes(id);
   }
 
-  function loadEntries() {
+  function loadLocalEntries() {
     try {
       const raw = localStorage.getItem(STORAGE_ENTRIES_KEY);
       return raw ? JSON.parse(raw) : [];
@@ -51,12 +164,11 @@
     }
   }
 
-  function saveEntries() {
+  function saveLocalEntries() {
     try {
       localStorage.setItem(STORAGE_ENTRIES_KEY, JSON.stringify(entries));
       return true;
     } catch {
-      alert('O armazenamento local está cheio. Remove algumas submissões antigas ou usa imagens mais leves.');
       return false;
     }
   }
@@ -70,18 +182,28 @@
   }
 
   function saveIdList(key, list) {
-    localStorage.setItem(key, JSON.stringify(list));
+    try {
+      localStorage.setItem(key, JSON.stringify(list));
+    } catch {
+      // Ignora erro de quota caso ocorra
+    }
   }
 
   function escapeHtml(str) {
-    return String(str)
+    return String(str ?? '')
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;');
   }
 
-  function requestOrConfirmDelete(entryId, onDeletedCallback) {
+  function resetPendingDelete() {
+    clearTimeout(pendingDeleteTimer);
+    pendingDeleteId = null;
+  }
+
+  async function requestOrConfirmDelete(entryId, onStatusChangeCallback) {
     if (!isOwnEntry(entryId)) return;
 
     if (pendingDeleteId !== entryId) {
@@ -89,26 +211,61 @@
       clearTimeout(pendingDeleteTimer);
       pendingDeleteTimer = setTimeout(() => {
         pendingDeleteId = null;
-        if (typeof onDeletedCallback === 'function') onDeletedCallback();
+        if (typeof onStatusChangeCallback === 'function') onStatusChangeCallback(false);
       }, 3500);
-      if (typeof onDeletedCallback === 'function') onDeletedCallback();
+      if (typeof onStatusChangeCallback === 'function') onStatusChangeCallback(false);
       return;
     }
 
-    // Confirmado: eliminar definitivamente
-    clearTimeout(pendingDeleteTimer);
-    pendingDeleteId = null;
+    // Confirmado: eliminar no Supabase e localmente
+    resetPendingDelete();
+
+    try {
+      await deleteEntryInSupabase(entryId);
+    } catch (err) {
+      console.error(err);
+      alert('Não foi possível eliminar a fanart no servidor. Verifica a ligação e tenta novamente.');
+      if (typeof onStatusChangeCallback === 'function') onStatusChangeCallback(false);
+      return;
+    }
 
     entries = entries.filter((item) => item.id !== entryId);
     ownIds = ownIds.filter((id) => id !== entryId);
     votedIds = votedIds.filter((id) => id !== entryId);
 
-    saveEntries();
+    saveLocalEntries();
     saveIdList(STORAGE_OWN_IDS_KEY, ownIds);
     saveIdList(STORAGE_VOTES_KEY, votedIds);
 
-    if (typeof onDeletedCallback === 'function') {
-      onDeletedCallback(true);
+    if (typeof onStatusChangeCallback === 'function') {
+      onStatusChangeCallback(true);
+    }
+  }
+
+  /* --------------------------------------------------------------------------
+     INICIALIZAÇÃO ASSÍNCRONA (SINCRONIZA COM SUPABASE ANTES DE RENDERIZAR)
+     -------------------------------------------------------------------------- */
+  async function bootstrapApp() {
+    if (!isSupabaseConfigured()) {
+      console.warn(
+        '[Monster FanArt Hub] SUPABASE_ANON_KEY ainda não configurada em app.js. A usar armazenamento local.'
+      );
+    } else {
+      try {
+        const remoteEntries = await fetchEntriesFromSupabase();
+        if (remoteEntries) {
+          entries = remoteEntries;
+          saveLocalEntries();
+        }
+      } catch (err) {
+        console.warn('[Monster FanArt Hub] Não foi possível sincronizar com o Supabase; a usar cache local.', err);
+      }
+    }
+
+    if (pageType === 'create') {
+      initCreatePage();
+    } else if (pageType === 'gallery') {
+      initGalleryPage();
     }
   }
 
@@ -117,6 +274,7 @@
      ========================================================================== */
   function initCreatePage() {
     const fanartForm = document.getElementById('fanart-form');
+    const submitBtn = fanartForm ? fanartForm.querySelector('button[type="submit"]') : null;
     const dropzone = document.getElementById('dropzone');
     const artInput = document.getElementById('art-input');
     const artPreview = document.getElementById('art-preview');
@@ -154,7 +312,7 @@
 
           return `
             <article class="tcg-card" style="--can-accent: ${can.color}">
-              <div class="tcg-card-media" onclick="window.location.href='galeria.html?filtro=minhas'">
+              <div class="tcg-card-media" data-open-mine="${escapeHtml(item.id)}">
                 <span class="card-can-pill">${escapeHtml(can.name)}</span>
                 <span class="card-own-badge">TUA FANART</span>
                 <img src="${item.imageData}" alt="${escapeHtml(item.name)}" loading="lazy" />
@@ -170,7 +328,7 @@
                   <button
                     type="button"
                     class="btn-danger ${isConfirming ? 'confirming' : ''}"
-                    data-delete-own="${item.id}"
+                    data-delete-own="${escapeHtml(item.id)}"
                   >
                     ${isConfirming ? 'Confirmar?' : 'Eliminar'}
                   </button>
@@ -185,11 +343,18 @@
     if (myUploadsGrid) {
       myUploadsGrid.addEventListener('click', (e) => {
         const delBtn = e.target.closest('[data-delete-own]');
-        if (!delBtn) return;
-        e.stopPropagation();
-        requestOrConfirmDelete(delBtn.getAttribute('data-delete-own'), () => {
-          renderMyUploadsOnCreate();
-        });
+        if (delBtn) {
+          e.stopPropagation();
+          requestOrConfirmDelete(delBtn.getAttribute('data-delete-own'), () => {
+            renderMyUploadsOnCreate();
+          });
+          return;
+        }
+
+        const mediaBox = e.target.closest('[data-open-mine]');
+        if (mediaBox) {
+          window.location.href = 'galeria.html?filtro=minhas';
+        }
       });
     }
 
@@ -304,7 +469,10 @@
     });
 
     function handleImageFile(file) {
-      if (!file || !file.type.startsWith('image/')) return;
+      if (!file || !file.type.startsWith('image/')) {
+        alert('Seleciona um ficheiro de imagem válido (PNG, JPG ou WEBP).');
+        return;
+      }
 
       const reader = new FileReader();
       reader.onload = function (event) {
@@ -323,6 +491,9 @@
           artPreview.src = uploadedImageBase64;
           artPreview.classList.remove('hidden');
           dropzonePlaceholder.classList.add('hidden');
+        };
+        img.onerror = function () {
+          alert('Não foi possível ler esta imagem. Tenta outro ficheiro.');
         };
         img.src = event.target.result;
       };
@@ -350,7 +521,7 @@
       }
     });
 
-    fanartForm.addEventListener('submit', (e) => {
+    fanartForm.addEventListener('submit', async (e) => {
       e.preventDefault();
 
       if (!uploadedImageBase64) {
@@ -364,7 +535,7 @@
         return;
       }
 
-      const newId = 'entry-' + Date.now();
+      const newId = 'entry-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
       const newEntry = {
         id: newId,
         canId,
@@ -379,12 +550,30 @@
         createdAt: Date.now()
       };
 
-      entries.unshift(newEntry);
-      ownIds.unshift(newId);
+      const originalBtnText = submitBtn ? submitBtn.textContent : 'Publicar na Galeria';
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'A publicar...';
+      }
 
-      if (saveEntries()) {
+      try {
+        await insertEntryInSupabase(newEntry);
+
+        entries.unshift(newEntry);
+        ownIds.unshift(newId);
+
+        saveLocalEntries();
         saveIdList(STORAGE_OWN_IDS_KEY, ownIds);
+
         window.location.href = 'galeria.html';
+      } catch (err) {
+        console.error(err);
+        alert('Ocorreu um erro ao publicar a fanart. Verifica a ligação ao Supabase e tenta novamente.');
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = originalBtnText;
+        }
       }
     });
 
@@ -424,12 +613,14 @@
     }
 
     tabAllFanarts.addEventListener('click', () => {
+      resetPendingDelete();
       ownerFilter = 'ALL';
       syncOwnerTabs();
       renderGallery();
     });
 
     tabMyFanarts.addEventListener('click', () => {
+      resetPendingDelete();
       ownerFilter = 'MINE';
       syncOwnerTabs();
       renderGallery();
@@ -460,20 +651,30 @@
         .slice(0, 3);
     }
 
-    function voteForEntry(entryId) {
-      if (votedIds.includes(entryId)) return;
+    async function voteForEntry(entryId) {
+      if (votedIds.includes(entryId) || isVotingInProgress) return;
       const target = entries.find((item) => item.id === entryId);
       if (!target) return;
 
-      target.votes += 1;
-      votedIds.push(entryId);
+      isVotingInProgress = true;
 
-      saveEntries();
-      saveIdList(STORAGE_VOTES_KEY, votedIds);
-      renderAll();
+      try {
+        const remoteVotes = await incrementVoteInSupabase(entryId);
+        target.votes = remoteVotes !== null ? remoteVotes : target.votes + 1;
+        votedIds.push(entryId);
 
-      if (activeModalEntryId === entryId) {
-        openInspectModal(entryId);
+        saveLocalEntries();
+        saveIdList(STORAGE_VOTES_KEY, votedIds);
+        renderAll();
+
+        if (activeModalEntryId === entryId) {
+          openInspectModal(entryId);
+        }
+      } catch (err) {
+        console.error(err);
+        alert('Não foi possível registar o voto agora. Tenta novamente dentro de instantes.');
+      } finally {
+        isVotingInProgress = false;
       }
     }
 
@@ -533,7 +734,7 @@
                 <span class="podium-votes-pill">▲ ${item.votes} ${item.votes === 1 ? 'voto' : 'votos'}</span>
               </div>
 
-              <div class="podium-art-box" data-inspect="${item.id}">
+              <div class="podium-art-box" data-inspect="${escapeHtml(item.id)}">
                 ${mine ? '<span class="own-tag-pill">TUA FANART</span>' : ''}
                 <img src="${item.imageData}" alt="${escapeHtml(item.name)}" />
                 <span class="podium-can-badge">
@@ -543,7 +744,7 @@
               </div>
 
               <div class="podium-body">
-                <h3 data-inspect="${item.id}">${escapeHtml(item.name)}</h3>
+                <h3 data-inspect="${escapeHtml(item.id)}">${escapeHtml(item.name)}</h3>
                 <p class="podium-subtitle">${escapeHtml(item.title)}</p>
                 <p class="podium-author">Por <strong>${escapeHtml(item.author)}</strong></p>
 
@@ -551,12 +752,12 @@
                   <button
                     type="button"
                     class="btn-vote ${hasVoted ? 'voted' : ''}"
-                    data-vote="${item.id}"
+                    data-vote="${escapeHtml(item.id)}"
                     ${hasVoted ? 'disabled' : ''}
                   >
                     ${hasVoted ? '✓ Votado' : '▲ Votar'}
                   </button>
-                  <button type="button" class="btn-ghost btn-sm" data-inspect="${item.id}">
+                  <button type="button" class="btn-ghost btn-sm" data-inspect="${escapeHtml(item.id)}">
                     Ficha
                   </button>
                 </div>
@@ -608,9 +809,11 @@
         galleryGrid.innerHTML = `
           <div class="empty-state">
             <p style="margin-bottom: 1rem;">${emptyMessage}</p>
-            ${(entries.length === 0 || (ownerFilter === 'MINE' && totalMine === 0))
-              ? '<a href="criar.html" class="btn-primary" style="text-decoration: none; display: inline-block;">Criar Fanart Agora</a>'
-              : ''}
+            ${
+              entries.length === 0 || (ownerFilter === 'MINE' && totalMine === 0)
+                ? '<a href="criar.html" class="btn-primary" style="text-decoration: none; display: inline-block;">Criar Fanart Agora</a>'
+                : ''
+            }
           </div>
         `;
         return;
@@ -634,7 +837,7 @@
 
           return `
             <article class="tcg-card ${podiumIndex === 0 ? 'is-leader' : ''}" style="--can-accent: ${can.color}">
-              <div class="tcg-card-media" data-inspect="${item.id}">
+              <div class="tcg-card-media" data-inspect="${escapeHtml(item.id)}">
                 <span class="card-can-pill">${escapeHtml(can.name)}</span>
                 ${rankLabel ? `<span class="leader-ribbon rank-badge-${podiumIndex + 1}">${rankLabel}</span>` : ''}
                 ${mine ? '<span class="card-own-badge">TUA FANART</span>' : ''}
@@ -643,27 +846,31 @@
               </div>
 
               <div class="tcg-card-body">
-                <h3 class="tcg-card-name" data-inspect="${item.id}">${escapeHtml(item.name)}</h3>
+                <h3 class="tcg-card-name" data-inspect="${escapeHtml(item.id)}">${escapeHtml(item.name)}</h3>
                 <p class="tcg-card-title">${escapeHtml(item.title)}</p>
                 <p class="tcg-card-author">Criador: ${escapeHtml(item.author)}</p>
 
                 <div class="tcg-card-footer">
                   <span class="vote-counter">▲ ${item.votes} votos</span>
                   <div class="card-footer-actions">
-                    ${mine ? `
+                    ${
+                      mine
+                        ? `
                       <button
                         type="button"
                         class="btn-danger ${isConfirming ? 'confirming' : ''}"
-                        data-delete-own="${item.id}"
+                        data-delete-own="${escapeHtml(item.id)}"
                         title="Eliminar a tua fanart"
                       >
                         ${isConfirming ? 'Confirmar?' : 'Eliminar'}
                       </button>
-                    ` : ''}
+                    `
+                        : ''
+                    }
                     <button
                       type="button"
                       class="btn-vote ${hasVoted ? 'voted' : ''}"
-                      data-vote="${item.id}"
+                      data-vote="${escapeHtml(item.id)}"
                       ${hasVoted ? 'disabled' : ''}
                     >
                       ${hasVoted ? '✓ Votado' : 'Votar'}
@@ -726,8 +933,10 @@
     }
 
     function closeInspectModal() {
+      resetPendingDelete();
       activeModalEntryId = null;
       inspectModal.classList.add('hidden');
+      renderAll();
     }
 
     function renderAll() {
@@ -736,9 +945,18 @@
       renderGallery();
     }
 
-    filterSeries.addEventListener('change', renderGallery);
-    filterCan.addEventListener('change', renderGallery);
-    sortBy.addEventListener('change', renderGallery);
+    filterSeries.addEventListener('change', () => {
+      resetPendingDelete();
+      renderGallery();
+    });
+    filterCan.addEventListener('change', () => {
+      resetPendingDelete();
+      renderGallery();
+    });
+    sortBy.addEventListener('change', () => {
+      resetPendingDelete();
+      renderGallery();
+    });
 
     document.addEventListener('click', (e) => {
       const deleteBtn = e.target.closest('[data-delete-own]');
@@ -774,7 +992,6 @@
         requestOrConfirmDelete(targetId, (wasDeleted) => {
           if (wasDeleted) {
             closeInspectModal();
-            renderAll();
           } else {
             openInspectModal(targetId);
             renderAll();
@@ -802,4 +1019,7 @@
 
     renderAll();
   }
+
+  // Arranca a aplicação
+  bootstrapApp();
 })();
