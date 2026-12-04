@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Monster FanArt Hub — Submeter Fanart</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/holographic.css" />
+</head>
+<body data-page="create">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="index.html" class="brand" aria-label="Voltar ao início">
+        <span class="brand-claw">///</span>
+        <span class="brand-title">MONSTER <strong>FANART HUB</strong></span>
+      </a>
+      <nav class="topbar-nav">
+        <a href="index.html" class="nav-btn">Início</a>
+        <a href="criar.html" class="nav-btn active">Criar Fanart</a>
+        <a href="galeria.html" class="nav-btn">Galeria</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="view active">
+    <div class="hub-container">
+      <section class="submit-panel" aria-labelledby="form-heading">
+        <div class="panel-header">
+          <div>
+            <span class="badge-pill" style="margin-bottom: 0.35rem;">SUBMISSÃO DE CONCEITO</span>
+            <h1 id="form-heading" style="font-size: 1.55rem; color: #ffffff;">Criar Ficha & Enviar Fanart</h1>
+          </div>
+          <a href="galeria.html" class="btn-ghost" style="text-decoration: none;">Ver Galeria →</a>
+        </div>
+
+        <form id="fanart-form" class="fanart-form">
+          <div class="form-grid">
+            <!-- Coluna Esquerda: Upload da Imagem -->
+            <div class="upload-column">
+              <label class="field-label" for="art-input">1. Imagem da Fanart *</label>
+              <div class="dropzone" id="dropzone">
+                <input type="file" id="art-input" accept="image/*" required />
+                <div class="dropzone-placeholder" id="dropzone-placeholder">
+                  <span class="drop-icon">⬆</span>
+                  <p>Clica ou arrasta a tua ilustração aqui</p>
+                  <small>PNG, JPG ou WEBP</small>
+                </div>
+                <img id="art-preview" class="art-preview hidden" alt="Pré-visualização da fanart" />
+              </div>
+            </div>
+
+            <!-- Coluna Direita: Associação da Lata & Ficha Técnica -->
+            <div class="fields-column">
+              <div class="field-group">
+                <label class="field-label" for="can-search-input">2. Lata Monster Associada *</label>
+                <div class="can-select-wrapper" id="can-select-wrapper">
+                  <input type="hidden" id="can-select" name="can-select" required />
+                  <div class="can-select-box" id="can-select-box">
+                    <span class="can-select-color" id="selected-can-color" aria-hidden="true"></span>
+                    <input
+                      type="text"
+                      id="can-search-input"
+                      class="can-select-input"
+                      placeholder="Seleciona ou pesquisa o sabor (ex: Mango Loco, Ultra White...)"
+                      autocomplete="off"
+                      role="combobox"
+                      aria-expanded="false"
+                      aria-controls="can-dropdown"
+                      aria-autocomplete="list"
+                    />
+                    <button type="button" class="can-select-toggle" id="can-select-toggle" aria-label="Abrir lista de latas" tabindex="-1">
+                      ▾
+                    </button>
+                  </div>
+                  <div class="can-dropdown hidden" id="can-dropdown" role="listbox"></div>
+                </div>
+              </div>
+
+              <div class="two-cols">
+                <div class="field-group">
+                  <label class="field-label" for="char-name">3. Nome do Personagem *</label>
+                  <input type="text" id="char-name" class="input-control" placeholder="Ex: Solaris" required />
+                </div>
+
+                <div class="field-group">
+                  <label class="field-label" for="char-title">Título / Alcunha</label>
+                  <input type="text" id="char-title" class="input-control" placeholder="Ex: Guardião do Néon" />
+                </div>
+              </div>
+
+              <div class="field-group">
+                <label class="field-label" for="char-author">Nome do Artista / Criador *</label>
+                <input type="text" id="char-author" class="input-control" placeholder="O teu nome ou @handle" required />
+              </div>
+
+              <div class="field-group">
+                <label class="field-label" for="char-powers">4. Poderes & Habilidades *</label>
+                <textarea
+                  id="char-powers"
+                  class="input-control"
+                  rows="3"
+                  placeholder="Descreve os poderes principais, ataques especiais ou estilo de combate..."
+                  required
+                ></textarea>
+              </div>
+
+              <div class="field-group">
+                <label class="field-label" for="char-quote">Frase de Efeito</label>
+                <input type="text" id="char-quote" class="input-control" placeholder="Ex: 'A energia nunca se apaga.'" />
+              </div>
+
+              <div class="field-group">
+                <label class="field-label" for="char-lore">5. História / Conceito do Personagem *</label>
+                <textarea
+                  id="char-lore"
+                  class="input-control"
+                  rows="3"
+                  placeholder="Conta a origem do personagem e como se relaciona com o sabor da lata..."
+                  required
+                ></textarea>
+              </div>
+
+              <div class="form-footer">
+                <button type="submit" class="btn-primary btn-full">Publicar na Galeria</button>
+              </div>
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <!-- SECÇÃO: AS MINHAS FANARTS SUBMETIDAS -->
+      <section class="my-uploads-section" aria-labelledby="my-uploads-heading">
+        <div class="section-header">
+          <div>
+            <span class="badge-pill" style="margin-bottom: 0.25rem;">GESTÃO PESSOAL</span>
+            <h2 id="my-uploads-heading">As Minhas Fanarts (<span id="create-my-count">0</span>)</h2>
+          </div>
+          <a href="galeria.html?filtro=minhas" class="btn-ghost btn-sm" style="text-decoration: none;">
+            Abrir na Galeria →
+          </a>
+        </div>
+
+        <div id="my-uploads-grid" class="gallery-grid">
+          <!-- Preenchido dinamicamente pelo app.js -->
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="js/cans.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

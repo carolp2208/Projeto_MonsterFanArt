@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Monster FanArt Hub — Galeria & Votação</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/holographic.css" />
+</head>
+<body data-page="gallery">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="index.html" class="brand" aria-label="Voltar ao início">
+        <span class="brand-claw">///</span>
+        <span class="brand-title">MONSTER <strong>FANART HUB</strong></span>
+      </a>
+      <nav class="topbar-nav">
+        <a href="index.html" class="nav-btn">Início</a>
+        <a href="criar.html" class="nav-btn">Criar Fanart</a>
+        <a href="galeria.html" class="nav-btn active">Galeria</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="view active">
+    <div class="hub-container">
+      <!-- HALL OF FAME: PÓDIO TOP 3 -->
+      <section class="winner-section" aria-labelledby="winner-heading">
+        <div class="section-header">
+          <div>
+            <span class="badge-gold">HALL OF FAME • PÓDIO OFICIAL</span>
+            <h1 id="winner-heading" style="font-size: 1.5rem; color: #ffffff;">Top 3 Personagens Mais Votados</h1>
+          </div>
+          <a href="criar.html" class="btn-primary" style="text-decoration: none;">
+            + Submeter Nova Fanart
+          </a>
+        </div>
+
+        <div id="winner-showcase" class="podium-showcase">
+          <!-- Pódio Top 3 preenchido dinamicamente pelo app.js -->
+        </div>
+      </section>
+
+      <!-- BARRA DE FILTROS, SEPARADOR MINHAS FANARTS E ORDENAÇÃO -->
+      <section class="gallery-controls" aria-label="Filtros da galeria">
+        <div class="controls-left">
+          <div class="view-tabs" role="tablist" aria-label="Filtrar propriedade das fanarts">
+            <button type="button" class="view-tab-btn active" id="tab-all-fanarts" data-owner-filter="ALL" role="tab" aria-selected="true">
+              Galeria Geral (<span id="gallery-count">0</span>)
+            </button>
+            <button type="button" class="view-tab-btn" id="tab-my-fanarts" data-owner-filter="MINE" role="tab" aria-selected="false">
+              As Minhas Fanarts (<span id="my-fanarts-count">0</span>)
+            </button>
+          </div>
+        </div>
+
+        <div class="controls-right">
+          <select id="filter-series" class="input-control compact" aria-label="Filtrar por gama Monster">
+            <option value="ALL">Todas as Gamas</option>
+          </select>
+
+          <select id="filter-can" class="input-control compact" aria-label="Filtrar por sabor de lata">
+            <option value="ALL">Todas as Latas</option>
+          </select>
+
+          <select id="sort-by" class="input-control compact" aria-label="Ordenar galeria">
+            <option value="votes">Mais Votados</option>
+            <option value="recent">Mais Recentes</option>
+          </select>
+        </div>
+      </section>
+
+      <!-- GRELHA DE CARTAS TCG HOLOGRÁFICAS -->
+      <section id="gallery-grid" class="gallery-grid" aria-live="polite">
+        <!-- Cartas geradas dinamicamente pelo app.js -->
+      </section>
+    </div>
+  </main>
+
+  <!-- MODAL DE INSPEÇÃO (TAP-TO-INSPECT) -->
+  <div id="inspect-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-char-name">
+    <div class="modal-card" id="modal-card">
+      <button type="button" class="modal-close" id="btn-close-modal" aria-label="Fechar detalhes">✕</button>
+
+      <div class="modal-layout">
+        <div class="modal-art-wrap">
+          <div class="tcg-holo-frame modal-frame" id="modal-holo-frame">
+            <img id="modal-img" src="" alt="" />
+            <div class="holo-sheen"></div>
+          </div>
+        </div>
+
+        <div class="modal-info">
+          <div class="modal-tags">
+            <span class="can-badge" id="modal-can-badge">Lata</span>
+            <span class="series-badge" id="modal-series-badge">Gama</span>
+            <span class="own-badge hidden" id="modal-own-badge">TUA FANART</span>
+          </div>
+
+          <h2 id="modal-char-name">Nome do Personagem</h2>
+          <p class="modal-subtitle" id="modal-char-title">Alcunha</p>
+          <p class="modal-author">Criado por <strong id="modal-char-author">Artista</strong></p>
+
+          <blockquote class="modal-quote" id="modal-char-quote"></blockquote>
+
+          <div class="modal-block">
+            <h3>Poderes & Habilidades</h3>
+            <p id="modal-char-powers"></p>
+          </div>
+
+          <div class="modal-block">
+            <h3>História & Conceito</h3>
+            <p id="modal-char-lore"></p>
+          </div>
+
+          <div class="modal-vote-bar">
+            <div class="vote-stat">
+              <span class="vote-number" id="modal-vote-count">0</span>
+              <span class="vote-label">votos totais</span>
+            </div>
+            <div class="modal-actions-group">
+              <button type="button" class="btn-danger hidden" id="modal-delete-btn">
+                Eliminar Fanart
+              </button>
+              <button type="button" class="btn-vote btn-vote-lg" id="modal-vote-btn">
+                ▲ Votar neste Conceito
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/cans.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
